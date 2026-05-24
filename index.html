@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kayıp Labirent</title>
+
+<style>
+body { margin:0; background:black; overflow:hidden; }
+canvas { display:block; }
+
+#ui {
+ position:absolute; top:10px; left:10px;
+ color:white; font-family:Arial; z-index:2;
+}
+
+#story {
+ position:absolute;
+ bottom:20px;
+ width:100%;
+ text-align:center;
+ color:red;
+ font-size:20px;
+ font-family:Arial;
+ z-index:2;
+}
+
+#joy {
+ position:absolute;
+ bottom:40px;
+ left:30px;
+ width:120px;
+ height:120px;
+ background:rgba(255,255,255,0.1);
+ border-radius:50%;
+ z-index:3;
+}
+
+#stick {
+ width:50px;
+ height:50px;
+ background:white;
+ border-radius:50%;
+ position:absolute;
+ left:35px;
+ top:35px;
+}
+</style>
+</head>
+
+<body>
+
+<div id="ui">❤️ <span id="hp">100</span> | 🔑 <span id="key">0</span> | 🔪 <span id="wpn">0</span></div>
+<div id="story"></div>
+
+<div id="joy"><div id="stick"></div></div>
+
+<canvas id="c"></canvas>
+
+<script>
+const c = document.getElementById("c");
+const ctx = c.getContext("2d");
+
+c.width = 900;
+c.height = 500;
+
+// oyuncu
+let p = {x:60,y:60,w:20,h:20,hp:100,hasKey:false,weapon:false};
+
+// bot
+let b = {x:800,y:400,w:20,h:20,speed:1.5};
+
+// loot
+let key = {x:700,y:100,got:false};
+let sword = {x:200,y:400,got:false};
+
+// çıkış
+let exit = {x:850,y:450};
+
+// labirent (1 = duvar)
+let map = [
+[1,1,1,1,1,1,1,1,1,1],
+[1,0,0,0,1,0,0,0,0,1],
+[1,0,1,0,1,0,1,1,0,1],
+[1,0,1,0,0,0,0,1,0,1],
+[1,0,1,1,1,1,0,1,0,1],
+[1,0,0,0,0,1,0,0,0,1],
+[1,1,1,1,0,1,1,1,0,1],
+[1,0,0,1,0,0,0,1,0,1],
+[1,0,0,0,0,1,0,0,0,1],
+[1,1,1,1,1,1,1,1,1,1],
+];
+
+let tile = 50;
+
+// joystick
+let joy = document.getElementById("joy");
+let stick = document.getElementById("stick");
+
+let dx=0,dy=0;
+
+joy.addEventListener("touchmove",e=>{
+ let t = e.touches[0];
+ let rect = joy.getBoundingClientRect();
+ let x = t.clientX - rect.left - 60;
+ let y = t.clientY - rect.top - 60;
+
+ dx = x/30;
+ dy = y/30;
+
+ stick.style.left = (60 + x) + "px";
+ stick.style.top = (60 + y) + "px";
+});
+
+joy.addEventListener("touchend",()=>{
+ dx=0;dy=0;
+ stick.style.left="35px";
+ stick.style.top="35px";
+});
+
+// hikaye
+let storyText = "";
+function story(t){
+ storyText=t;
+ document.getElementById("story").innerText=t;
+ setTimeout(()=>document.getElementById("story").innerText="",3000);
+}
+
+// çarpışma
+function col(x,y){
+ let gx = Math.floor(x/tile);
+ let gy = Math.floor(y/tile);
+ if(map[gy] && map[gy][gx]==1) return true;
+ return false;
+}
+
+// bot AI
+function moveBot(){
+ let sp = p.weapon ? 1.2 : 1.8;
+
+ if(b.x < p.x) b.x += sp;
+ if(b.x > p.x) b.x -= sp;
+ if(b.y < p.y) b.y += sp;
+ if(b.y > p.y) b.y -= sp;
+}
+
+// ekran sallanma
+let shake = 0;
+function camShake(){
+ return (Math.random()-0.5)*shake;
+}
+
+// update
+function update(){
+
+ let nx = p.x + dx;
+ let ny = p.y + dy;
+
+ if(!col(nx,p.y)) p.x = nx;
+ if(!col(p.x,ny)) p.y = ny;
+
+ moveBot();
+
+ // bot temas
+ if(Math.abs(p.x-b.x)<20 && Math.abs(p.y-b.y)<20){
+  p.hp -= 1;
+  shake = 10;
+ }
+
+ // key
+ if(!key.got && Math.abs(p.x-key.x)<25){
+  key.got=true;
+  p.hasKey=true;
+  story("🔑 Anahtar bulundu...");
+ }
+
+ // sword
+ if(!sword.got && Math.abs(p.x-sword.x)<25){
+  sword.got=true;
+  p.weapon=true;
+  story("🔪 Silah buldun...");
+ }
+
+ // çıkış
+ if(p.hasKey && Math.abs(p.x-exit.x)<30){
+  story("🚪 ÇIKIŞ AÇILDI...");
+  setTimeout(()=>alert("KAZANDIN (GOOD ENDING)"),500);
+ }
+
+ if(p.hp<=0){
+  alert("KAYBETTİN");
+  location.reload();
+ }
+
+ shake *= 0.9;
+}
+
+// draw
+function draw(){
+ ctx.clearRect(0,0,c.width,c.height);
+
+ ctx.save();
+ ctx.translate(camShake(),camShake());
+
+ // labirent
+ for(let y=0;y<map.length;y++){
+  for(let x=0;x<map[y].length;x++){
+   if(map[y][x]==1){
+    ctx.fillStyle="gray";
+    ctx.fillRect(x*tile,y*tile,tile,tile);
+   }
+  }
+ }
+
+ // loot
+ if(!key.got){
+  ctx.fillStyle="yellow";
+  ctx.fillRect(key.x,key.y,15,15);
+ }
+
+ if(!sword.got){
+  ctx.fillStyle="cyan";
+  ctx.fillRect(sword.x,sword.y,15,15);
+ }
+
+ // exit
+ ctx.fillStyle = p.hasKey ? "lime" : "darkred";
+ ctx.fillRect(exit.x,exit.y,30,30);
+
+ // player
+ ctx.fillStyle="blue";
+ ctx.fillRect(p.x,p.y,20,20);
+
+ // bot
+ ctx.fillStyle="red";
+ ctx.fillRect(b.x,b.y,20,20);
+
+ ctx.restore();
+
+ document.getElementById("hp").innerText=p.hp;
+ document.getElementById("key").innerText=p.hasKey?1:0;
+ document.getElementById("wpn").innerText=p.weapon?1:0;
+}
+
+function loop(){
+ update();
+ draw();
+ requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
